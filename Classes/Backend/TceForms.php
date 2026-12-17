@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 namespace Fab\RssDisplay\Backend;
 
 /*
@@ -8,88 +11,77 @@ namespace Fab\RssDisplay\Backend;
  * LICENSE.md file that was distributed with this source code.
  */
 
-use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Extbase\Configuration\BackendConfigurationManager;
-use TYPO3\CMS\Extbase\Object\ObjectManager;
 use TYPO3\CMS\Backend\Form\Element\AbstractFormElement;
+use TYPO3\CMS\Core\TypoScript\TypoScriptService;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 
 /**
- * Backend integration with TCEForms
- *
- * @deprecated No longer used, will be removed
+ * Backend integration with FormEngine: renders the template selector.
  */
 class TceForms extends AbstractFormElement
 {
-
-    /**
-     * Render a template menu.
-     *
-     * @param array $row
-     * @return string
-     * @throws \InvalidArgumentException
-     */
-    public function renderTemplateMenu($row)
+    public function render(): array
     {
-        $configurationManager = GeneralUtility::makeInstance(BackendConfigurationManager::class);
-
-        $setup = $configurationManager->getTypoScriptSetup();
-        $configuration = $this->getPluginConfiguration($setup, 'rssdisplay');
-
-        $output = '';
-        if (is_array($configuration['settings']['templates'])) {
-
-            $selectedItem = '';
-            if (!empty($row['pi_flexform'])) {
-                $values = $row['pi_flexform'];
-                if (!empty($values['data']['sDEF']['lDEF']['settings.template'])) {
-                    $selectedItem = $values['data']['sDEF']['lDEF']['settings.template']['vDEF'];
-                }
-            }
-
-            $options = array();
-            foreach ($configuration['settings']['templates'] as $template) {
-                $options[] = sprintf('<option value="%s" %s>%s</option>',
-                    $template['path'],
-                    $selectedItem == $template['path'] ? 'selected="selected"' : '',
-                    $template['label']
-                );
-            }
-
-            $output = sprintf('<select name="data[tt_content][%s][pi_flexform][data][sDEF][lDEF][settings.template][vDEF]">%s</select>',
-                $row['uid'],
-                implode("\n", $options)
-            );
-        }
-        return $output;
-    }
-
-    /**
-     * Render a template.
-     *
-     * @return array
-     */
-    public function render() {
         $result = $this->initializeResultArray();
-        $result["html"] = $this->renderTemplateMenu($this->data["databaseRow"]);
+        $result['html'] = $this->renderTemplateMenu($this->data['databaseRow'] ?? []);
         return $result;
     }
 
-    /**
-     * Returns the TypoScript configuration found an extension name
-     *
-     * @param array $setup
-     * @param string $extensionName
-     * @return array
-     * @throws \InvalidArgumentException
-     */
-    protected function getPluginConfiguration(array $setup, $extensionName)
+    protected function renderTemplateMenu(array $row): string
     {
-        $pluginConfiguration = array();
-        if (is_array($setup['plugin.']['tx_' . strtolower($extensionName) . '.'])) {
-            /** @var \TYPO3\CMS\Core\TypoScript\TypoScriptService $typoScriptService */
-            $typoScriptService = GeneralUtility::makeInstance('TYPO3\CMS\Core\TypoScript\TypoScriptService');
-            $pluginConfiguration = $typoScriptService->convertTypoScriptArrayToPlainArray($setup['plugin.']['tx_' . strtolower($extensionName) . '.']);
+        $configuration = $this->getPluginConfiguration('rssdisplay');
+        $templates = $configuration['settings']['templates'] ?? null;
+
+        if (!is_array($templates)) {
+            return '';
         }
-        return $pluginConfiguration;
+
+        $selectedItem = '';
+        $flexForm = $row['pi_flexform'] ?? null;
+        if (is_array($flexForm)) {
+            $selectedItem = (string)($flexForm['data']['sDEF']['lDEF']['settings.template']['vDEF'] ?? '');
+        }
+
+        $options = [];
+        foreach ($templates as $template) {
+            $path = (string)($template['path'] ?? '');
+            $options[] = sprintf(
+                '<option value="%s"%s>%s</option>',
+                htmlspecialchars($path),
+                $selectedItem === $path ? ' selected="selected"' : '',
+                htmlspecialchars((string)($template['label'] ?? $path))
+            );
+        }
+
+        $name = $this->data['parameterArray']['itemFormElName']
+            ?? sprintf('data[tt_content][%s][pi_flexform][data][sDEF][lDEF][settings.template][vDEF]', $row['uid'] ?? '');
+
+        return sprintf(
+            '<select class="form-select" name="%s">%s</select>',
+            htmlspecialchars($name),
+            implode("\n", $options)
+        );
+    }
+
+    protected function getPluginConfiguration(string $extensionName): array
+    {
+        $configurationManager = GeneralUtility::makeInstance(ConfigurationManagerInterface::class);
+        $request = $this->data['request'] ?? $GLOBALS['TYPO3_REQUEST'] ?? null;
+        if ($request !== null) {
+            $configurationManager->setRequest($request);
+        }
+
+        $setup = $configurationManager->getConfiguration(
+            ConfigurationManagerInterface::CONFIGURATION_TYPE_FULL_TYPOSCRIPT
+        );
+
+        $key = 'tx_' . strtolower($extensionName) . '.';
+        if (!is_array($setup['plugin.'][$key] ?? null)) {
+            return [];
+        }
+
+        return GeneralUtility::makeInstance(TypoScriptService::class)
+            ->convertTypoScriptArrayToPlainArray($setup['plugin.'][$key]);
     }
 }
