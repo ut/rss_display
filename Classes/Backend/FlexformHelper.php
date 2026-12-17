@@ -11,77 +11,51 @@ namespace Fab\RssDisplay\Backend;
  * LICENSE.md file that was distributed with this source code.
  */
 
-use TYPO3\CMS\Backend\Form\Element\AbstractFormElement;
-use TYPO3\CMS\Core\TypoScript\TypoScriptService;
+use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Extbase\Configuration\ConfigurationManager;
 use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 
 /**
- * Backend integration with FormEngine: renders the template selector.
+ * Helper functions for Flexform
  */
-class TceForms extends AbstractFormElement
+class FlexformHelper
 {
-    public function render(): array
+    /**
+     * itemsProcFunc for the FlexForm: adds all configured templates to the select list.
+     */
+    public function populateTemplatesList(array &$config): void
     {
-        $result = $this->initializeResultArray();
-        $result['html'] = $this->renderTemplateMenu($this->data['databaseRow'] ?? []);
-        return $result;
-    }
-
-    protected function renderTemplateMenu(array $row): string
-    {
-        $configuration = $this->getPluginConfiguration('rssdisplay');
-        $templates = $configuration['settings']['templates'] ?? null;
-
-        if (!is_array($templates)) {
-            return '';
+        $request = $GLOBALS['TYPO3_REQUEST'] ?? null;
+        if (!$request instanceof ServerRequestInterface) {
+            return;
         }
 
-        $selectedItem = '';
-        $flexForm = $row['pi_flexform'] ?? null;
-        if (is_array($flexForm)) {
-            $selectedItem = (string)($flexForm['data']['sDEF']['lDEF']['settings.template']['vDEF'] ?? '');
-        }
-
-        $options = [];
-        foreach ($templates as $template) {
-            $path = (string)($template['path'] ?? '');
-            $options[] = sprintf(
-                '<option value="%s"%s>%s</option>',
-                htmlspecialchars($path),
-                $selectedItem === $path ? ' selected="selected"' : '',
-                htmlspecialchars((string)($template['label'] ?? $path))
+        // Give the ConfigurationManager the page of the content element,
+        // so it resolves the TypoScript of the right site/template.
+        $pid = (int)($config['flexParentDatabaseRow']['pid'] ?? 0);
+        if ($pid > 0) {
+            $request = $request->withQueryParams(
+                array_merge($request->getQueryParams(), ['id' => $pid])
             );
         }
 
-        $name = $this->data['parameterArray']['itemFormElName']
-            ?? sprintf('data[tt_content][%s][pi_flexform][data][sDEF][lDEF][settings.template][vDEF]', $row['uid'] ?? '');
-
-        return sprintf(
-            '<select class="form-select" name="%s">%s</select>',
-            htmlspecialchars($name),
-            implode("\n", $options)
-        );
-    }
-
-    protected function getPluginConfiguration(string $extensionName): array
-    {
-        $configurationManager = GeneralUtility::makeInstance(ConfigurationManagerInterface::class);
-        $request = $this->data['request'] ?? $GLOBALS['TYPO3_REQUEST'] ?? null;
-        if ($request !== null) {
-            $configurationManager->setRequest($request);
-        }
+        $configurationManager = GeneralUtility::makeInstance(ConfigurationManager::class);
+        $configurationManager->setRequest($request);
 
         $setup = $configurationManager->getConfiguration(
             ConfigurationManagerInterface::CONFIGURATION_TYPE_FULL_TYPOSCRIPT
         );
+        $templates = $setup['plugin.']['tx_rssdisplay.']['settings.']['templates.'] ?? [];
 
-        $key = 'tx_' . strtolower($extensionName) . '.';
-        if (!is_array($setup['plugin.'][$key] ?? null)) {
-            return [];
+        foreach ($templates as $values) {
+            if (!is_array($values) || !isset($values['path'])) {
+                continue;
+            }
+            $config['items'][] = [
+                'label' => $values['label'] ?? $values['path'],
+                'value' => $values['path'],
+            ];
         }
-
-        return GeneralUtility::makeInstance(TypoScriptService::class)
-            ->convertTypoScriptArrayToPlainArray($setup['plugin.'][$key]);
     }
 }
