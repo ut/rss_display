@@ -37,15 +37,16 @@ if ($typo3Version->getMajorVersion() >= 11) {
         'Pi1',
         [FeedController::class => 'show'],
         $pluginType === 'USER_INT' ? [FeedController::class => 'show'] : [],
-        \TYPO3\CMS\Extbase\Utility\ExtensionUtility::PLUGIN_TYPE_PLUGIN
+        \TYPO3\CMS\Extbase\Utility\ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT
     );
 
 } else  {
     \TYPO3\CMS\Extbase\Utility\ExtensionUtility::configurePlugin(
-        'Fab.rss_display',
+        'RssDisplay',
         'Pi1',
-        ['Feed' => 'show'],
-        $pluginType === 'USER_INT' ? ['Feed' => 'show'] : []
+        [\Fab\RssDisplay\Controller\FeedController::class => 'show'],
+        $pluginType === 'USER_INT' ? ['Feed' => 'show'] : [],
+        \TYPO3\CMS\Extbase\Utility\ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT
     );
 }
 

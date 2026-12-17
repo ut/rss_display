@@ -60,7 +60,7 @@ class FeedController extends ActionController
         if (method_exists($this->view, 'getRenderingContext')) {
             $this->view->getRenderingContext()->getTemplatePaths()->setTemplatePathAndFilename($pathAbs);
         } elseif (method_exists($this->view, 'setTemplatePathAndFilename')) {
-            $this->view->setTemplatePathAndFilename($pathAbs);
+            $this->view->getRenderingContext()->getTemplatePaths()->setTemplatePathAndFilename($pathAbs);
         }
 
         $feed = $this->getSimplePie((string)$this->settings['feedUrl']);
